@@ -1,0 +1,52 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create Android project shell
+        run: flutter create --org in.docmaster --project-name docmaster_pro --platforms=android app
+
+      - name: Copy app code
+        run: |
+          rm -rf app/lib
+          cp -r lib app/lib
+
+      - name: Add packages
+        working-directory: app
+        run: |
+          flutter pub add google_mlkit_document_scanner google_mlkit_text_recognition syncfusion_flutter_pdf file_picker image_picker path_provider path open_filex
+          flutter pub add share_plus:^10.1.4
+
+      - name: Android settings (minSdk, camera permission, app name)
+        working-directory: app/android/app
+        run: |
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/' build.gradle.kts build.gradle 2>/dev/null || true
+          sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#&\n    <uses-permission android:name="android.permission.CAMERA"/>#' src/main/AndroidManifest.xml
+          sed -i 's/android:label="docmaster_pro"/android:label="DocMaster Pro"/' src/main/AndroidManifest.xml
+
+      - name: Build release APKs
+        working-directory: app
+        run: flutter build apk --release --split-per-abi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DocMaster-Pro-apk
+          path: app/build/app/outputs/flutter-apk/*.apk
